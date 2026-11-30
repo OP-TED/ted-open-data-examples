@@ -1,0 +1,86 @@
+# Work in progress query.
+#
+# Intention: fetch contract awards data in a flat file format.
+#
+# The current query has many limitations. For example, the OPTIONAL keyword
+# has not been used, although some of the graph patterns are clearly optional.
+
+DEFINE sql:select-option "order"
+PREFIX epo: <http://data.europa.eu/a4g/ontology#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX m8g: <http://data.europa.eu/m8g/>
+PREFIX locn: <http://www.w3.org/ns/locn#>
+PREFIX dc: <http://purl.org/dc/elements/1.1/>
+PREFIX adms: <http://www.w3.org/ns/adms#>
+
+SELECT ?pubNum ?pubDate ?dispDate ?buyerName ?buyerLegalID ?buyerCountry ?buyerPostName ?buyerPostCode
+       ?buyerLegalType ?buyerMainActivity ?contractNatureType ?buyerCountryCode ?resultId ?awardStatus
+       ?lotIdentifier ?procedureMainCPVCode ?tenderAmountValue ?tenderAmountCurrency ?subContractingInd
+       ?tendererName ?tendererID ?tendererCountryCode ?tendererPostName ?tendererPostCode
+WHERE {
+  GRAPH ?g {
+    ?notice a epo:ResultNotice;
+            epo:hasNoticePublicationNumber ?pubNum;
+            epo:hasPublicationDate ?pubDate.
+    FILTER (?pubDate >= "2025-12-01"^^xsd:date && ?pubDate <= "2025-12-07"^^xsd:date)
+
+    ?notice epo:hasESenderDispatchDate ?dispDate;
+            epo:refersToRole ?buyer;
+            epo:refersToProcedure ?procedure.
+
+    ?buyer a epo:Buyer;
+           epo:playedBy ?org.
+    ?org epo:hasLegalName ?buyerName;
+         epo:hasLegalIdentifier / skos:notation ?buyerLegalID;
+         epo:hasBuyerLegalType ?buyerLegalTypeURI;
+         epo:hasMainActivity ?buyerMainActivityURI;
+         m8g:registeredAddress ?buyerAddress.
+    ?buyerAddress epo:hasCountryCode ?buyerCountryCodeURI;
+                  locn:postName ?buyerPostName;
+                  locn:postCode ?buyerPostCode.
+
+    ?procedure epo:foreseesContractSpecificTerm / epo:hasContractNatureType ?contractNatureTypeURI.
+    ?procedure epo:hasPurpose / epo:hasMainClassification ?CPVUri.
+
+    ?notice epo:announcesAwardDecision / epo:comprisesAwardOutcome ?awardOutcome.
+    BIND (STRAFTER(STR(?awardOutcome), "_LotAwardOutcome_") AS ?resultId)
+    ?awardOutcome epo:hasAwardStatus ?awardStatusURI;
+                  epo:concernsLot ?lot.
+    ?lot adms:identifier / skos:notation ?lotIdentifier.
+
+    ?awardOutcome epo:comprisesTenderAwardOutcome ?tenderAwardOutcome.
+    ?tenderAwardOutcome epo:concernsTender ?tender.
+    ?tender epo:hasFinancialOfferValue ?monetaryValue;
+            epo:hasSubcontracting ?subContractingIndURI;
+            epo:isSubmitedBy ?tenderer.
+
+    ?tenderer a epo:Tenderer;
+              epo:playedBy ?org2.
+    ?org2 epo:hasLegalName ?tendererName;
+          epo:hasLegalIdentifier / skos:notation ?tendererID;
+          m8g:registeredAddress ?tendererAddress.
+    ?tendererAddress epo:hasCountryCode ?tendererCountryCodeURI;
+                     locn:postName ?tendererPostName;
+                     locn:postCode ?tendererPostCode.
+
+    ?monetaryValue epo:hasAmountValue ?tenderAmountValue;
+                   epo:hasCurrency ?tenderAmountCurrencyURI.
+  }
+
+  ?buyerCountryCodeURI skos:prefLabel ?buyerCountry .
+  FILTER (LANG(?buyerCountry) = "en")
+  ?buyerLegalTypeURI skos:prefLabel ?buyerLegalType .
+  FILTER (LANG(?buyerLegalType) = "en")
+  ?buyerMainActivityURI skos:prefLabel ?buyerMainActivity .
+  FILTER (LANG(?buyerMainActivity) = "en")
+
+  ?contractNatureTypeURI dc:identifier ?contractNatureType.
+  ?buyerCountryCodeURI dc:identifier ?buyerCountryCode.
+  ?CPVUri dc:identifier ?procedureMainCPVCode.
+  ?awardStatusURI dc:identifier ?awardStatus.
+  ?tenderAmountCurrencyURI dc:identifier ?tenderAmountCurrency.
+  ?subContractingIndURI dc:identifier ?subContractingInd.
+  ?tendererCountryCodeURI dc:identifier ?tendererCountryCode.
+}
+LIMIT 10
