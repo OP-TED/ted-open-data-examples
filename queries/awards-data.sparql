@@ -14,20 +14,25 @@ PREFIX locn: <http://www.w3.org/ns/locn#>
 PREFIX dc: <http://purl.org/dc/elements/1.1/>
 PREFIX adms: <http://www.w3.org/ns/adms#>
 
-SELECT ?pubNum ?pubDate ?dispDate ?buyerName ?buyerLegalID ?buyerCountry ?buyerPostName ?buyerPostCode
-       ?buyerLegalType ?buyerMainActivity ?contractNatureType ?buyerCountryCode ?resultId ?awardStatus
-       ?lotIdentifier ?procedureMainCPVCode ?tenderAmountValue ?tenderAmountCurrency ?subContractingInd
-       ?tendererName ?tendererID ?tendererCountryCode ?tendererPostName ?tendererPostCode
+SELECT ?pubNum ?noticeUrl ?pubYear ?pubDate ?legalBasis ?dispDate ?buyerName ?buyerLegalID
+?buyerCountry ?buyerFullAddress ?buyerPostName ?buyerPostCode ?buyerLegalType ?buyerMainActivity 
+?contractNatureType ?buyerCountryCode ?resultId ?awardStatus ?lotIdentifier ?procedureMainCPVCode 
+?tenderAmountValue ?tenderAmountCurrency ?subContractingInd ?tendererName ?tendererID 
+?tendererCountryCode ?tendererFullAddress ?tendererPostName ?tendererPostCode
 WHERE {
   GRAPH ?g {
     ?notice a epo:ResultNotice;
             epo:hasNoticePublicationNumber ?pubNum;
             epo:hasPublicationDate ?pubDate.
     FILTER (?pubDate >= "2025-12-01"^^xsd:date && ?pubDate <= "2025-12-07"^^xsd:date)
-
+    BIND(YEAR(?pubDate) AS ?pubYear)
+    BIND(IRI(CONCAT("https://ted.europa.eu/en/notice/-/detail/", ?pubNum)) AS ?noticeUrl) 
+ 
     ?notice epo:hasESenderDispatchDate ?dispDate;
             epo:refersToRole ?buyer;
             epo:refersToProcedure ?procedure.
+
+    ?procedure epo:hasLegalBasis ?legalBasisURI.
 
     ?buyer a epo:Buyer;
            epo:playedBy ?org.
@@ -37,6 +42,7 @@ WHERE {
          epo:hasMainActivity ?buyerMainActivityURI;
          m8g:registeredAddress ?buyerAddress.
     ?buyerAddress epo:hasCountryCode ?buyerCountryCodeURI;
+                  locn:fullAddress ?buyerFullAddress;
                   locn:postName ?buyerPostName;
                   locn:postCode ?buyerPostCode.
 
@@ -61,6 +67,7 @@ WHERE {
           epo:hasLegalIdentifier / skos:notation ?tendererID;
           m8g:registeredAddress ?tendererAddress.
     ?tendererAddress epo:hasCountryCode ?tendererCountryCodeURI;
+                     locn:fullAddress ?tendererFullAddress; 
                      locn:postName ?tendererPostName;
                      locn:postCode ?tendererPostCode.
 
@@ -68,6 +75,7 @@ WHERE {
                    epo:hasCurrency ?tenderAmountCurrencyURI.
   }
 
+  ?legalBasisURI dc:identifier ?legalBasis.
   ?buyerCountryCodeURI skos:prefLabel ?buyerCountry .
   FILTER (LANG(?buyerCountry) = "en")
   ?buyerLegalTypeURI skos:prefLabel ?buyerLegalType .
