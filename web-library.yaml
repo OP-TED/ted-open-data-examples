@@ -206,6 +206,6 @@ queries:
    sparql: queries/contracts-awarded-by-eu-inst.sparql
 
  - category: Contracts
-   title: contracts-data
-   description: This query retrieves contract awards data in a flat file format for a specific date range.
-   sparql: queries/contracts-data.sparql
+   title: awarded-tender-data
+   description: This query retrieves awarded tender data (notice, buyer, procedure, lot, amount and tenderer details) in a flat file format. Defaults to the last 7 days excluding today. Where the tenderer is a consortium, one row is returned per member.
+   sparql: queries/awarded-tender-data.sparql

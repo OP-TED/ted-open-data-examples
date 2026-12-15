@@ -1,0 +1,132 @@
+# Retrieves contract awards data in a flat file format.
+# Returns: one row per awarded tender (and per consortium member), with
+# notice, buyer, procedure, lot, amount and tenderer details.
+# Defaults to the last 7 days excluding today; change the range below to
+# query a different period.
+# LIMIT 10 at the end keeps the result small; remove it to get the full
+# results for a day.
+#
+# Response times (single runs, December 2026): the default 7 days with
+# LIMIT 10 returned in about 35 seconds; one day without the limit
+# (2026-12-02, about 5,100 rows) took about 100 seconds.
+# Without LIMIT 10, a one-week range (2025-12-01 to 2025-12-07) and a
+# busier single day (2026-12-04) both ended with the connection dropped
+# after about 340 seconds and no result.
+# Run one day at a time, and do not run it for more than a week without
+# LIMIT 10.
+# The number of rows varies a lot between publication dates: around 5K
+# for some (for example 2026-12-02) and around 50K for others (for
+# example 2026-12-04).
+#
+# A tenderer can be an organisation or a consortium (organisation
+# group), so the tenderer details are read with a UNION: from the
+# organisation itself, or from each member of the group. A consortium
+# therefore returns one row per member.
+# Example notices with a consortium as tenderer:
+# 00804668-2025, 00833692-2025, 00837625-2025, 00837315-2025,
+# 00837473-2025
+PREFIX epo: <http://data.europa.eu/a4g/ontology#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX m8g: <http://data.europa.eu/m8g/>
+PREFIX locn: <http://www.w3.org/ns/locn#>
+PREFIX dc: <http://purl.org/dc/elements/1.1/>
+PREFIX adms: <http://www.w3.org/ns/adms#>
+PREFIX org: <http://www.w3.org/ns/org#>
+SELECT ?publicationNumber ?publicationDate ?dispDate ?buyerName
+       ?buyerLegalID ?buyerCountry ?buyerPostName ?buyerPostCode
+       ?buyerLegalType ?buyerMainActivity ?contractNatureType
+       ?buyerCountryCode ?resultId ?awardStatus ?lotIdentifier
+       ?procedureMainCPVCode ?tenderAmountValue ?tenderAmountCurrency
+       ?subContractingInd ?tendererName ?tendererID
+       ?tendererCountryCode ?tendererPostName ?tendererPostCode
+WHERE {
+  # Default range: the last 7 days, excluding today (7 days ago
+  # through yesterday).
+  BIND (xsd:date(NOW()) - "P7D"^^xsd:duration AS ?publicationStartDate)
+  BIND (xsd:date(NOW()) - "P1D"^^xsd:duration AS ?publicationEndDate)
+  # To use a fixed range instead, comment out the two BINDs above and
+  # uncomment the two lines below:
+  # VALUES (?publicationStartDate ?publicationEndDate)
+  #   { ("2025-12-01"^^xsd:date "2025-12-07"^^xsd:date) }
+  FILTER (?publicationDate >= ?publicationStartDate &&
+          ?publicationDate <= ?publicationEndDate)
+
+  GRAPH ?g {
+    ?notice a epo:ResultNotice;
+            epo:hasNoticePublicationNumber ?publicationNumber;
+            epo:hasPublicationDate ?publicationDate.
+    ?notice epo:hasESenderDispatchDate ?dispDate;
+            epo:refersToRole ?buyer;
+            epo:refersToProcedure ?procedure.
+    ?procedure a epo:Procedure.
+    ?buyer a epo:Buyer;
+           epo:playedBy ?org.
+    ?org epo:hasLegalName ?buyerName;
+         epo:hasBuyerLegalType ?buyerLegalTypeURI;
+         m8g:registeredAddress ?buyerAddress.
+    OPTIONAL {
+      ?org epo:hasLegalIdentifier ?buyerLegalIdentifier.
+      ?buyerLegalIdentifier skos:notation ?buyerLegalID.
+    }
+    OPTIONAL { ?org epo:hasMainActivity ?buyerMainActivityURI. }
+    ?buyerAddress epo:hasCountryCode ?buyerCountryCodeURI.
+    OPTIONAL { ?buyerAddress locn:postName ?buyerPostName. }
+    OPTIONAL { ?buyerAddress locn:postCode ?buyerPostCode. }
+    ?procedure epo:foreseesContractSpecificTerm ?contractTerm.
+    ?contractTerm epo:hasContractNatureType ?contractNatureTypeURI.
+    ?procedure epo:hasPurpose ?purpose.
+    ?purpose epo:hasMainClassification ?CPVUri.
+    ?notice epo:announcesAwardDecision ?awardDecision.
+    ?awardDecision epo:comprisesAwardOutcome ?awardOutcome.
+    BIND (STRAFTER(STR(?awardOutcome), "_LotAwardOutcome_")
+          AS ?resultId)
+    ?awardOutcome epo:hasAwardStatus ?awardStatusURI;
+                  epo:concernsLot ?lot.
+    ?lot adms:identifier ?lotIdNode.
+    ?lotIdNode skos:notation ?lotIdentifier.
+    ?awardOutcome epo:comprisesTenderAwardOutcome ?tenderAwardOutcome.
+    ?tenderAwardOutcome epo:concernsTender ?tender.
+    ?tender epo:isSubmitedBy ?tenderer.
+    OPTIONAL { ?tender epo:hasSubcontracting ?subContractingIndURI. }
+    ?tenderer a epo:Tenderer;
+              epo:playedBy ?org2.
+    # Tenderer is an organisation, or a consortium (group) whose
+    # members are the organisations
+    { ?org2 a org:Organization. BIND (?org2 AS ?tendererOrg) }
+    UNION
+    { ?org2 a epo:OrganisationGroup; epo:hasMember ?tendererOrg. }
+    ?tendererOrg epo:hasLegalName ?tendererName;
+                 m8g:registeredAddress ?tendererAddress.
+    OPTIONAL {
+      ?tendererOrg epo:hasLegalIdentifier ?tendererLegalIdentifier.
+      ?tendererLegalIdentifier skos:notation ?tendererID.
+    }
+    ?tendererAddress epo:hasCountryCode ?tendererCountryCodeURI.
+    OPTIONAL { ?tendererAddress locn:postName ?tendererPostName. }
+    OPTIONAL { ?tendererAddress locn:postCode ?tendererPostCode. }
+    OPTIONAL {
+      ?tender epo:hasFinancialOfferValue ?monetaryValue.
+      ?monetaryValue epo:hasAmountValue ?tenderAmountValue;
+                     epo:hasCurrency ?tenderAmountCurrencyURI.
+    }
+  }
+  ?buyerCountryCodeURI skos:prefLabel ?buyerCountry .
+  FILTER (LANG(?buyerCountry) = "en")
+  ?buyerLegalTypeURI skos:prefLabel ?buyerLegalType .
+  FILTER (LANG(?buyerLegalType) = "en")
+  OPTIONAL {
+    ?buyerMainActivityURI skos:prefLabel ?buyerMainActivity .
+    FILTER (LANG(?buyerMainActivity) = "en")
+  }
+  ?contractNatureTypeURI dc:identifier ?contractNatureType.
+  ?buyerCountryCodeURI dc:identifier ?buyerCountryCode.
+  ?CPVUri dc:identifier ?procedureMainCPVCode.
+  ?awardStatusURI dc:identifier ?awardStatus.
+  OPTIONAL {
+    ?tenderAmountCurrencyURI dc:identifier ?tenderAmountCurrency.
+  }
+  OPTIONAL { ?subContractingIndURI dc:identifier ?subContractingInd. }
+  ?tendererCountryCodeURI dc:identifier ?tendererCountryCode.
+}
+LIMIT 10
