@@ -9,9 +9,7 @@
 # Response times (single runs, December 2026): the default 7 days with
 # LIMIT 10 returned in about 35 seconds; one day without the limit
 # (2026-12-02, about 5,100 rows) took about 100 seconds.
-# Without LIMIT 10, a one-week range (2025-12-01 to 2025-12-07) and a
-# busier single day (2026-12-04) both ended with the connection dropped
-# after about 340 seconds and no result.
+# Without LIMIT 10, a one-week range may timeout
 # Run one day at a time, and do not run it for more than a week without
 # LIMIT 10.
 # The number of rows varies a lot between publication dates: around 5K
